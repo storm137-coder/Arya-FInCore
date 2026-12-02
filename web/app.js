@@ -93,18 +93,304 @@
     });
   };
 
+  // ==================== STATIC BROWSER FALLBACK (VERCEL DEMO MODE) ====================
+
+  let useLocalFallback = false;
+  const STORAGE_KEY = 'fincore_demo_state_v1';
+
+  const loadLocalState = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {
+      // ignore corrupted storage
+    }
+    return {
+      customers: [],
+      accounts: [],
+      transactions: [],
+      loans: [],
+      counters: { customer: 101, account: 1001, transaction: 1, loan: 501 }
+    };
+  };
+
+  const saveLocalState = (state) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  };
+
+  const nowFormatted = () => {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+
+  const computeAccountInterest = (acc) => (
+    acc.accountType === 'Savings Account' ? Number((acc.balance * 0.04).toFixed(2)) : 0
+  );
+
+  const computeEmi = (principal, annualRate, months) => {
+    const monthlyRate = (annualRate / 12) / 100;
+    if (monthlyRate === 0) return principal / months;
+    const factor = Math.pow(1 + monthlyRate, months);
+    return (principal * monthlyRate * factor) / (factor - 1);
+  };
+
+  const localApiHandler = (url, options = {}) => {
+    const state = loadLocalState();
+    const method = (options.method || 'GET').toUpperCase();
+    const body = options.body ? JSON.parse(options.body) : {};
+    const [path, queryString = ''] = url.split('?');
+    const params = new URLSearchParams(queryString);
+
+    const recordTxn = (accountNumber, type, amount, description) => {
+      state.transactions.push({
+        transactionId: `TXN${state.counters.transaction++}`,
+        accountNumber,
+        type,
+        amount: Number(amount.toFixed(2)),
+        timestamp: nowFormatted(),
+        description
+      });
+    };
+
+    const findAccount = (accNo) => {
+      const clean = String(accNo || '').trim().toUpperCase();
+      if (!clean) throw new Error('Account number cannot be empty.');
+      const found = state.accounts.find((a) => a.accountNumber.toUpperCase() === clean);
+      if (!found) throw new Error(`Account not found: ${accNo}`);
+      return found;
+    };
+
+    const findCustomer = (custId) => {
+      const clean = String(custId || '').trim().toUpperCase();
+      if (!clean) throw new Error('Customer ID cannot be empty.');
+      const found = state.customers.find((c) => c.customerId.toUpperCase() === clean);
+      if (!found) throw new Error(`Customer not found with ID: ${custId}`);
+      return found;
+    };
+
+    const withdrawFromAccount = (acc, amount) => {
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Withdrawal amount must be greater than zero.');
+      }
+      if (acc.accountType === 'Savings Account') {
+        if (acc.balance - amount < 500) {
+          const avail = Math.max(0, acc.balance - 500);
+          throw new Error(
+            `Insufficient funds! Savings Account must maintain a minimum balance of Rs. 500.00. Available to withdraw: Rs. ${avail.toFixed(2)}`
+          );
+        }
+      } else if (amount > acc.balance + acc.overdraftLimit) {
+        const maxW = acc.balance + acc.overdraftLimit;
+        throw new Error(
+          `Withdrawal failed! Exceeds balance + overdraft limit (Rs. ${acc.overdraftLimit.toFixed(2)}). Max withdrawable: Rs. ${maxW.toFixed(2)}`
+        );
+      }
+      acc.balance = Number((acc.balance - amount).toFixed(2));
+      acc.annualInterest = computeAccountInterest(acc);
+    };
+
+    const depositToAccount = (acc, amount) => {
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Deposit amount must be greater than zero.');
+      }
+      acc.balance = Number((acc.balance + amount).toFixed(2));
+      acc.annualInterest = computeAccountInterest(acc);
+    };
+
+    if (path === '/api/overview' && method === 'GET') {
+      return {
+        customers: state.customers,
+        accounts: state.accounts,
+        transactions: state.transactions,
+        loans: state.loans
+      };
+    }
+
+    if (path === '/api/customers' && method === 'POST') {
+      const name = String(body.name || '').trim();
+      const phone = String(body.phoneNumber || '').trim();
+      if (!name) throw new Error('Customer name cannot be empty.');
+      if (!phone) throw new Error('Phone number cannot be empty.');
+      const customer = {
+        customerId: `CUST${state.counters.customer++}`,
+        name,
+        phoneNumber: phone
+      };
+      state.customers.push(customer);
+      saveLocalState(state);
+      return customer;
+    }
+
+    if (path === '/api/accounts' && method === 'GET') {
+      const accNo = params.get('accountNumber');
+      return accNo ? findAccount(accNo) : state.accounts;
+    }
+
+    if (path === '/api/accounts' && method === 'POST') {
+      const customer = findCustomer(body.customerId);
+      const type = Number(body.accountType);
+      const initialDeposit = Number(body.initialDeposit);
+      if (!Number.isFinite(initialDeposit) || initialDeposit < 0) {
+        throw new Error('Initial balance cannot be negative.');
+      }
+      if (type === 1 && initialDeposit < 500) {
+        throw new Error('Savings Account requires an initial deposit of at least Rs. 500.0');
+      }
+      if (type !== 1 && type !== 2) {
+        throw new Error('Invalid account type! Choose 1 for Savings or 2 for Current.');
+      }
+      const account = {
+        accountNumber: `ACC${state.counters.account++}`,
+        accountType: type === 1 ? 'Savings Account' : 'Current Account',
+        customerId: customer.customerId,
+        customerName: customer.name,
+        phoneNumber: customer.phoneNumber,
+        balance: Number(initialDeposit.toFixed(2)),
+        annualInterest: type === 1 ? Number((initialDeposit * 0.04).toFixed(2)) : 0,
+        overdraftLimit: type === 2 ? 5000 : 0,
+        minimumBalance: type === 1 ? 500 : 0
+      };
+      state.accounts.push(account);
+      if (initialDeposit > 0) {
+        recordTxn(account.accountNumber, 'DEPOSIT', initialDeposit, 'Initial opening deposit');
+      }
+      saveLocalState(state);
+      return account;
+    }
+
+    if (path === '/api/deposit' && method === 'POST') {
+      const acc = findAccount(body.accountNumber);
+      const amount = Number(body.amount);
+      depositToAccount(acc, amount);
+      recordTxn(acc.accountNumber, 'DEPOSIT', amount, 'Cash deposit');
+      saveLocalState(state);
+      return acc;
+    }
+
+    if (path === '/api/withdraw' && method === 'POST') {
+      const acc = findAccount(body.accountNumber);
+      const amount = Number(body.amount);
+      withdrawFromAccount(acc, amount);
+      recordTxn(acc.accountNumber, 'WITHDRAW', amount, 'Cash withdrawal');
+      saveLocalState(state);
+      return acc;
+    }
+
+    if (path === '/api/transfer' && method === 'POST') {
+      const fromAcc = findAccount(body.fromAccount);
+      const toAcc = findAccount(body.toAccount);
+      if (fromAcc.accountNumber === toAcc.accountNumber) {
+        throw new Error('Source and destination accounts cannot be the same.');
+      }
+      const amount = Number(body.amount);
+      const note = String(body.remark || '').trim() || 'Fund transfer';
+      withdrawFromAccount(fromAcc, amount);
+      depositToAccount(toAcc, amount);
+      recordTxn(fromAcc.accountNumber, 'TRANSFER_OUT', amount, `To ${toAcc.accountNumber} (${note})`);
+      recordTxn(toAcc.accountNumber, 'TRANSFER_IN', amount, `From ${fromAcc.accountNumber} (${note})`);
+      saveLocalState(state);
+      return fromAcc;
+    }
+
+    if (path === '/api/transactions' && method === 'GET') {
+      const accNo = (params.get('accountNumber') || '').trim();
+      if (!accNo || accNo.toUpperCase() === 'ALL') return state.transactions;
+      const acc = findAccount(accNo);
+      return state.transactions.filter((t) => t.accountNumber === acc.accountNumber);
+    }
+
+    if (path === '/api/loans' && method === 'POST') {
+      const customer = findCustomer(body.customerId);
+      const loanType = Number(body.loanType);
+      const principal = Number(body.principalAmount);
+      const tenureMonths = Number(body.tenureMonths);
+      if (!Number.isFinite(principal) || principal <= 0) {
+        throw new Error('Loan principal amount must be greater than zero.');
+      }
+      if (!Number.isInteger(tenureMonths) || tenureMonths <= 0) {
+        throw new Error('Loan tenure must be at least 1 month.');
+      }
+      if (loanType !== 1 && loanType !== 2) {
+        throw new Error('Invalid loan type! Choose 1 for Personal Loan or 2 for Home Loan.');
+      }
+      const rate = loanType === 1 ? 12.0 : 8.5;
+      const emi = computeEmi(principal, rate, tenureMonths);
+      const loan = {
+        loanId: `LOAN${state.counters.loan++}`,
+        loanType: loanType === 1 ? 'Personal Loan' : 'Home Loan',
+        customerId: customer.customerId,
+        customerName: customer.name,
+        principalAmount: Number(principal.toFixed(2)),
+        annualInterestRate: rate,
+        tenureMonths,
+        monthlyEmi: Number(emi.toFixed(2)),
+        totalPayable: Number((emi * tenureMonths).toFixed(2))
+      };
+      state.loans.push(loan);
+      saveLocalState(state);
+      return loan;
+    }
+
+    if (path === '/api/emi' && method === 'POST') {
+      const loanType = Number(body.loanType);
+      const principal = Number(body.principalAmount);
+      const tenureMonths = Number(body.tenureMonths);
+      if (!Number.isFinite(principal) || principal <= 0 || !Number.isInteger(tenureMonths) || tenureMonths <= 0) {
+        throw new Error('Invalid inputs for EMI calculation.');
+      }
+      if (loanType !== 1 && loanType !== 2) {
+        throw new Error('Invalid loan type! Choose 1 for Personal Loan or 2 for Home Loan.');
+      }
+      const rate = loanType === 1 ? 12.0 : 8.5;
+      const emi = computeEmi(principal, rate, tenureMonths);
+      const totalPayable = emi * tenureMonths;
+      return {
+        loanType: loanType === 1 ? 'Personal Loan' : 'Home Loan',
+        annualInterestRate: rate,
+        principalAmount: Number(principal.toFixed(2)),
+        tenureMonths,
+        monthlyEmi: Number(emi.toFixed(2)),
+        totalInterest: Number((totalPayable - principal).toFixed(2)),
+        totalPayable: Number(totalPayable.toFixed(2))
+      };
+    }
+
+    throw new Error('Unsupported operation.');
+  };
+
   // ==================== API HELPER ====================
 
   const apiRequest = async (url, options = {}) => {
-    const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Request failed');
+    if (useLocalFallback) {
+      return localApiHandler(url, options);
     }
-    return data;
+
+    try {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+      const contentType = res.headers.get('content-type') || '';
+
+      // If hosted statically (e.g., Vercel) where /api/* returns 404, switch to browser fallback
+      if (res.status === 404) {
+        useLocalFallback = true;
+        return localApiHandler(url, options);
+      }
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Request failed');
+      }
+      return data;
+    } catch (err) {
+      if (err instanceof TypeError) {
+        useLocalFallback = true;
+        return localApiHandler(url, options);
+      }
+      throw err;
+    }
   };
 
   // ==================== TABS ====================
@@ -283,7 +569,9 @@
   const refreshOverview = async () => {
     try {
       const data = await apiRequest('/api/overview');
-      connectionStatus.textContent = 'Connected to Java Server';
+      connectionStatus.textContent = useLocalFallback
+        ? 'Static Preview Mode (Browser Storage)'
+        : 'Connected to Java Server';
       connectionStatus.classList.remove('is-offline');
 
       document.getElementById('kpi-customers').textContent = data.customers.length;
