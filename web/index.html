@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FinCore | Java OOP Banking &amp; Loan Management System</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">FC</div>
+        <div>
+          <h1 class="brand-title">FinCore Banking System</h1>
+          <p class="brand-subtitle">Java OOP Backend &bull; Accounts, Transfers &amp; Loans</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="server-badge" id="connection-status">Connected to Java Server</span>
+        <button type="button" class="btn btn-secondary" id="refresh-btn">Refresh Data</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Live Status / Feedback Banner -->
+    <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite" hidden>
+      <span id="feedback-icon" aria-hidden="true"></span>
+      <span id="feedback-text"></span>
+    </div>
+
+    <!-- Summary KPI Cards -->
+    <section aria-labelledby="summary-heading" class="summary-section">
+      <h2 id="summary-heading" class="visually-hidden">System Summary</h2>
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <p class="kpi-label">Total Customers</p>
+          <p class="kpi-value" id="kpi-customers">0</p>
+        </article>
+        <article class="kpi-card">
+          <p class="kpi-label">Active Accounts</p>
+          <p class="kpi-value" id="kpi-accounts">0</p>
+        </article>
+        <article class="kpi-card">
+          <p class="kpi-label">Total Deposits</p>
+          <p class="kpi-value" id="kpi-balance">Rs. 0.00</p>
+        </article>
+        <article class="kpi-card">
+          <p class="kpi-label">Active Loans</p>
+          <p class="kpi-value" id="kpi-loans">0</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Primary Section Navigation -->
+    <nav aria-label="Banking Modules" class="tab-nav">
+      <button type="button" class="tab-btn is-active" data-tab="panel-accounts" aria-controls="panel-accounts" aria-expanded="true">
+        Accounts &amp; Customers
+      </button>
+      <button type="button" class="tab-btn" data-tab="panel-operations" aria-controls="panel-operations" aria-expanded="false">
+        Deposit, Withdraw &amp; Transfer
+      </button>
+      <button type="button" class="tab-btn" data-tab="panel-transactions" aria-controls="panel-transactions" aria-expanded="false">
+        Transaction History
+      </button>
+      <button type="button" class="tab-btn" data-tab="panel-loans" aria-controls="panel-loans" aria-expanded="false">
+        Loans &amp; EMI Calculator
+      </button>
+    </nav>
+
+    <!-- PANEL 1: Customers & Accounts -->
+    <section id="panel-accounts" class="tab-panel" aria-labelledby="tab-accounts-heading">
+      <h2 id="tab-accounts-heading" class="section-heading">Customer &amp; Account Management</h2>
+
+      <div class="two-col-grid">
+        <!-- Add Customer Form -->
+        <article class="card">
+          <h3 id="add-customer-title">1. Add Customer</h3>
+          <form id="add-customer-form" aria-labelledby="add-customer-title" novalidate>
+            <div class="field">
+              <label for="cust-name">Customer Name <span aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="cust-name"
+                name="name"
+                autocomplete="name"
+                required
+                data-error="cust-name-error"
+                placeholder="e.g., Aarav Sharma"
+              >
+              <div id="cust-name-error" class="error-msg">Error: Enter a valid customer name.</div>
+            </div>
+
+            <div class="field">
+              <label for="cust-phone">Phone Number <span aria-hidden="true">*</span></label>
+              <span id="cust-phone-hint" class="hint">10-digit mobile number recommended.</span>
+              <input
+                type="tel"
+                id="cust-phone"
+                name="phoneNumber"
+                autocomplete="tel"
+                inputmode="tel"
+                aria-describedby="cust-phone-hint"
+                required
+                data-error="cust-phone-error"
+                placeholder="e.g., 9876543210"
+              >
+              <div id="cust-phone-error" class="error-msg">Error: Enter a valid phone number.</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Add Customer</button>
+          </form>
+        </article>
+
+        <!-- Create Account Form -->
+        <article class="card">
+          <h3 id="create-account-title">2. Create Bank Account</h3>
+          <form id="create-account-form" aria-labelledby="create-account-title" novalidate>
+            <div class="field">
+              <label for="acc-customer-id">Customer ID <span aria-hidden="true">*</span></label>
+              <span id="acc-cust-hint" class="hint">Pick an existing customer ID (e.g., CUST101).</span>
+              <input
+                type="text"
+                id="acc-customer-id"
+                name="customerId"
+                list="customer-id-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                aria-describedby="acc-cust-hint"
+                required
+                data-error="acc-cust-error"
+                placeholder="CUST101"
+              >
+              <datalist id="customer-id-list"></datalist>
+              <div id="acc-cust-error" class="error-msg">Error: Customer ID is required.</div>
+            </div>
+
+            <fieldset class="radio-group">
+              <legend>Account Type <span aria-hidden="true">*</span></legend>
+              <div class="radio-option">
+                <input type="radio" id="type-savings" name="accountType" value="1" checked>
+                <label for="type-savings">Savings Account (Min Rs. 500, 4% Interest)</label>
+              </div>
+              <div class="radio-option">
+                <input type="radio" id="type-current" name="accountType" value="2">
+                <label for="type-current">Current Account (Rs. 5000 Overdraft, 0% Interest)</label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="acc-initial-deposit">Initial Deposit (Rs.) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="acc-initial-deposit"
+                name="initialDeposit"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                required
+                data-error="acc-deposit-error"
+                placeholder="5000"
+              >
+              <div id="acc-deposit-error" class="error-msg">Error: Enter an amount of 0 or more.</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Create Account</button>
+          </form>
+        </article>
+      </div>
+
+      <!-- View / Search Specific Account -->
+      <article class="card">
+        <h3 id="lookup-account-title">3. View Account Details &amp; Balance</h3>
+        <search>
+          <form id="lookup-account-form" class="inline-search-form" aria-labelledby="lookup-account-title" novalidate>
+            <div class="field inline-field">
+              <label for="lookup-acc-no">Account Number</label>
+              <input
+                type="text"
+                id="lookup-acc-no"
+                name="accountNumber"
+                list="account-number-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                placeholder="e.g., ACC1001"
+              >
+            </div>
+            <button type="submit" class="btn btn-secondary">Check Account</button>
+          </form>
+        </search>
+        <div id="lookup-account-result" class="detail-box" hidden></div>
+      </article>
+
+      <!-- Customers & Accounts Tables -->
+      <div class="two-col-grid">
+        <article class="card">
+          <h3>Registered Customers</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Customer ID</th>
+                  <th>Name</th>
+                  <th>Phone</th>
+                </tr>
+              </thead>
+              <tbody id="customers-tbody">
+                <tr><td colspan="3" class="empty-cell">No customers added yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <h3>Bank Accounts</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Account No</th>
+                  <th>Type</th>
+                  <th>Customer</th>
+                  <th>Balance</th>
+                  <th>Annual Interest</th>
+                </tr>
+              </thead>
+              <tbody id="accounts-tbody">
+                <tr><td colspan="5" class="empty-cell">No accounts created yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- PANEL 2: Banking Operations -->
+    <section id="panel-operations" class="tab-panel" aria-labelledby="tab-operations-heading" hidden>
+      <h2 id="tab-operations-heading" class="section-heading">Banking Operations</h2>
+
+      <datalist id="account-number-list"></datalist>
+
+      <div class="three-col-grid">
+        <!-- Deposit -->
+        <article class="card">
+          <h3 id="deposit-title">4. Deposit Money</h3>
+          <form id="deposit-form" aria-labelledby="deposit-title" novalidate>
+            <div class="field">
+              <label for="dep-acc-no">Account Number <span aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="dep-acc-no"
+                name="accountNumber"
+                list="account-number-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                data-error="dep-acc-error"
+                placeholder="ACC1001"
+              >
+              <div id="dep-acc-error" class="error-msg">Error: Account number is required.</div>
+            </div>
+
+            <div class="field">
+              <label for="dep-amount">Amount (Rs.) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="dep-amount"
+                name="amount"
+                min="0.01"
+                step="0.01"
+                inputmode="decimal"
+                required
+                data-error="dep-amt-error"
+                placeholder="1500"
+              >
+              <div id="dep-amt-error" class="error-msg">Error: Enter an amount greater than 0.</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Deposit Funds</button>
+          </form>
+        </article>
+
+        <!-- Withdraw -->
+        <article class="card">
+          <h3 id="withdraw-title">5. Withdraw Money</h3>
+          <form id="withdraw-form" aria-labelledby="withdraw-title" novalidate>
+            <div class="field">
+              <label for="wd-acc-no">Account Number <span aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="wd-acc-no"
+                name="accountNumber"
+                list="account-number-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                data-error="wd-acc-error"
+                placeholder="ACC1001"
+              >
+              <div id="wd-acc-error" class="error-msg">Error: Account number is required.</div>
+            </div>
+
+            <div class="field">
+              <label for="wd-amount">Amount (Rs.) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="wd-amount"
+                name="amount"
+                min="0.01"
+                step="0.01"
+                inputmode="decimal"
+                required
+                data-error="wd-amt-error"
+                placeholder="1000"
+              >
+              <div id="wd-amt-error" class="error-msg">Error: Enter an amount greater than 0.</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Withdraw Funds</button>
+          </form>
+        </article>
+
+        <!-- Transfer -->
+        <article class="card">
+          <h3 id="transfer-title">6. Transfer Money</h3>
+          <form id="transfer-form" aria-labelledby="transfer-title" novalidate>
+            <div class="field">
+              <label for="tr-from">From Account <span aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="tr-from"
+                name="fromAccount"
+                list="account-number-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                data-error="tr-from-error"
+                placeholder="ACC1001"
+              >
+              <div id="tr-from-error" class="error-msg">Error: Source account is required.</div>
+            </div>
+
+            <div class="field">
+              <label for="tr-to">To Account <span aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="tr-to"
+                name="toAccount"
+                list="account-number-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                data-error="tr-to-error"
+                placeholder="ACC1002"
+              >
+              <div id="tr-to-error" class="error-msg">Error: Destination account is required.</div>
+            </div>
+
+            <div class="field">
+              <label for="tr-amount">Amount (Rs.) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="tr-amount"
+                name="amount"
+                min="0.01"
+                step="0.01"
+                inputmode="decimal"
+                required
+                data-error="tr-amt-error"
+                placeholder="1500"
+              >
+              <div id="tr-amt-error" class="error-msg">Error: Enter an amount greater than 0.</div>
+            </div>
+
+            <div class="field">
+              <label for="tr-remark">Remark (Optional)</label>
+              <input
+                type="text"
+                id="tr-remark"
+                name="remark"
+                placeholder="e.g., Rent payment"
+              >
+            </div>
+
+            <button type="submit" class="btn btn-primary">Transfer Funds</button>
+          </form>
+        </article>
+      </div>
+    </section>
+
+    <!-- PANEL 3: Transactions -->
+    <section id="panel-transactions" class="tab-panel" aria-labelledby="tab-transactions-heading" hidden>
+      <h2 id="tab-transactions-heading" class="section-heading">7. Transaction History</h2>
+
+      <article class="card">
+        <search>
+          <form id="filter-txn-form" class="inline-search-form" aria-label="Filter transactions by account">
+            <div class="field inline-field">
+              <label for="txn-filter-acc">Filter by Account Number (leave empty for all)</label>
+              <input
+                type="search"
+                id="txn-filter-acc"
+                name="accountNumber"
+                list="account-number-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                placeholder="e.g., ACC1001 or ALL"
+              >
+            </div>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <button type="button" class="btn btn-outline" id="txn-show-all-btn">Show All</button>
+          </form>
+        </search>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>TXN ID</th>
+                <th>Account</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Timestamp</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody id="transactions-tbody">
+              <tr><td colspan="6" class="empty-cell">No transactions recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- PANEL 4: Loans & EMI -->
+    <section id="panel-loans" class="tab-panel" aria-labelledby="tab-loans-heading" hidden>
+      <h2 id="tab-loans-heading" class="section-heading">Loan Management &amp; EMI Calculator</h2>
+
+      <div class="two-col-grid">
+        <!-- Apply for Loan -->
+        <article class="card">
+          <h3 id="apply-loan-title">8. Apply for Loan</h3>
+          <form id="apply-loan-form" aria-labelledby="apply-loan-title" novalidate>
+            <div class="field">
+              <label for="loan-cust-id">Customer ID <span aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="loan-cust-id"
+                name="customerId"
+                list="customer-id-list"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                data-error="loan-cust-error"
+                placeholder="CUST101"
+              >
+              <div id="loan-cust-error" class="error-msg">Error: Customer ID is required.</div>
+            </div>
+
+            <fieldset class="radio-group">
+              <legend>Loan Type <span aria-hidden="true">*</span></legend>
+              <div class="radio-option">
+                <input type="radio" id="loan-personal" name="loanType" value="1" checked>
+                <label for="loan-personal">Personal Loan (12.0% p.a.)</label>
+              </div>
+              <div class="radio-option">
+                <input type="radio" id="loan-home" name="loanType" value="2">
+                <label for="loan-home">Home Loan (8.5% p.a.)</label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="loan-principal">Principal Amount (Rs.) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="loan-principal"
+                name="principalAmount"
+                min="1"
+                step="0.01"
+                inputmode="decimal"
+                required
+                data-error="loan-prin-error"
+                placeholder="500000"
+              >
+              <div id="loan-prin-error" class="error-msg">Error: Principal must be greater than 0.</div>
+            </div>
+
+            <div class="field">
+              <label for="loan-tenure">Tenure (Months) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="loan-tenure"
+                name="tenureMonths"
+                min="1"
+                step="1"
+                inputmode="numeric"
+                required
+                data-error="loan-ten-error"
+                placeholder="60"
+              >
+              <div id="loan-ten-error" class="error-msg">Error: Tenure must be at least 1 month.</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Apply for Loan</button>
+          </form>
+        </article>
+
+        <!-- EMI Calculator -->
+        <article class="card">
+          <h3 id="emi-calc-title">9. Calculate Loan EMI</h3>
+          <form id="emi-calc-form" aria-labelledby="emi-calc-title" novalidate>
+            <fieldset class="radio-group">
+              <legend>Loan Category <span aria-hidden="true">*</span></legend>
+              <div class="radio-option">
+                <input type="radio" id="emi-personal" name="loanType" value="1" checked>
+                <label for="emi-personal">Personal Loan (12.0% p.a.)</label>
+              </div>
+              <div class="radio-option">
+                <input type="radio" id="emi-home" name="loanType" value="2">
+                <label for="emi-home">Home Loan (8.5% p.a.)</label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="emi-principal">Loan Amount (Rs.) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="emi-principal"
+                name="principalAmount"
+                min="1"
+                step="0.01"
+                inputmode="decimal"
+                required
+                data-error="emi-prin-error"
+                placeholder="100000"
+              >
+              <div id="emi-prin-error" class="error-msg">Error: Amount must be greater than 0.</div>
+            </div>
+
+            <div class="field">
+              <label for="emi-tenure">Tenure (Months) <span aria-hidden="true">*</span></label>
+              <input
+                type="number"
+                id="emi-tenure"
+                name="tenureMonths"
+                min="1"
+                step="1"
+                inputmode="numeric"
+                required
+                data-error="emi-ten-error"
+                placeholder="12"
+              >
+              <div id="emi-ten-error" class="error-msg">Error: Tenure must be at least 1 month.</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Calculate Monthly EMI</button>
+          </form>
+
+          <div id="emi-result-box" class="detail-box" hidden></div>
+        </article>
+      </div>
+
+      <!-- Active Loans Table -->
+      <article class="card">
+        <h3>Active Loans</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Loan ID</th>
+                <th>Type</th>
+                <th>Customer</th>
+                <th>Principal</th>
+                <th>Rate</th>
+                <th>Tenure</th>
+                <th>Monthly EMI</th>
+                <th>Total Payable</th>
+              </tr>
+            </thead>
+            <tbody id="loans-tbody">
+              <tr><td colspan="8" class="empty-cell">No loans approved yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>FinCore Java OOP Banking Management System &bull; Powered by JDK <code>HttpServer</code> &amp; Vanilla HTML/CSS/JS</p>
+    </div>
+  </footer>
+</body>
+</html>
